@@ -1,0 +1,190 @@
+#!/usr/bin/env python3
+"""Offline hygiene verifier for odinfree/rambler-spells.
+
+Checks:
+1. All 4 expected spell directories and SKILL.md files exist, with valid YAML
+   frontmatter (name, description), unique names, and a Quick-Cast section.
+2. All relative Markdown links resolve to existing files in the repository.
+3. All text files are pure ASCII and contain zero AI attribution lines.
+4. Fail-closed regex scan for accidental secrets, API keys, wallet addresses,
+   or personal identifiers across repository files.
+"""
+
+from __future__ import annotations
+
+import pathlib
+import re
+import sys
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+
+EXPECTED_SPELLS = [
+    "spells/01-floor-and-burn/SKILL.md",
+    "spells/02-refute-not-review/SKILL.md",
+    "spells/03-mission-command-fleet/SKILL.md",
+    "spells/04-fruit-of-the-loop/SKILL.md",
+]
+
+REQUIRED_DOCS = [
+    "README.md",
+    "RANKING.md",
+    "QUICK_CAST.md",
+]
+
+IGNORED_DIRS = {".git", "__pycache__", ".lab-runs"}
+
+# Split prefixes so this verifier does not self-match literal signatures.
+SECRET_PATTERNS = [
+    ("groq_key", re.compile(r"\b" + "gsk" + r"_[A-Za-z0-9]{20,}")),
+    ("openai_or_anthropic_key", re.compile(r"\b" + "sk" + r"-[A-Za-z0-9_-]{20,}")),
+    ("elicit_key", re.compile(r"\b" + "elk" + r"_live_[A-Za-z0-9_-]{16,}")),
+    ("runpod_key", re.compile(r"\b" + "rpa" + r"_[A-Za-z0-9]{20,}")),
+    ("yukon_key", re.compile(r"\b" + "ykn" + r"_[A-Za-z0-9]{20,}")),
+    ("generic_apikey", re.compile(r"\b" + "apikey" + r"[-_][A-Za-z0-9_]{20,}", re.I)),
+    ("starkscan_key", re.compile(r"\b" + "mzk" + r"_live_[A-Za-z0-9_]{16,}")),
+    ("privy_secret", re.compile(r"\b" + "privy" + r"_app_secret_[A-Za-z0-9]{16,}")),
+    ("context7_key", re.compile(r"\b" + "ctx7sk" + r"-[A-Za-z0-9-]{16,}")),
+    ("mistral_key", re.compile(r"\b" + "mstrl" + r"_[A-Za-z0-9_]{16,}")),
+    ("granola_key", re.compile(r"\b" + "grn" + r"_[A-Za-z0-9_]{20,}")),
+    ("firecrawl_key", re.compile(r"\b" + "fc" + r"-[0-9a-f]{24,}")),
+    ("hex_address_or_privkey", re.compile(r"\b0x[0-9a-fA-F]{40,}\b")),
+    ("swiss_ahv", re.compile(r"\b756\.\d{4}\.\d{4}\.\d{2}\b")),
+    ("polymarket_key", re.compile(r"\b" + "pmp" + r"_live_[A-Za-z0-9_]{16,}")),
+]
+
+AI_ATTRIB_PATTERNS = [
+    re.compile(r"^\s*co-authored-by\s*:", re.I | re.M),
+    re.compile(r"generated with\s+(claude|codex|gemini|chatgpt|copilot|cursor)", re.I),
+]
+
+LINK_RE = re.compile(r"\[[^\]]+\]\(([^)]+)\)")
+
+
+def iter_repo_files() -> list[pathlib.Path]:
+    files: list[pathlib.Path] = []
+    for path in sorted(ROOT.rglob("*")):
+        if not path.is_file():
+            continue
+        rel_parts = set(path.relative_to(ROOT).parts)
+        if rel_parts & IGNORED_DIRS:
+            continue
+        files.append(path)
+    return files
+
+
+def parse_frontmatter(text: str) -> dict[str, str]:
+    if not text.startswith("---\n"):
+        return {}
+    end = text.find("\n---\n", 4)
+    if end == -1:
+        return {}
+    block = text[4:end]
+    data: dict[str, str] = {}
+    for line in block.splitlines():
+        if ":" not in line:
+            continue
+        k, v = line.split(":", 1)
+        data[k.strip()] = v.strip()
+    return data
+
+
+def check_spells(errors: list[str]) -> list[str]:
+    seen_names: set[str] = set()
+    checked: list[str] = []
+    for rel in EXPECTED_SPELLS:
+        p = ROOT / rel
+        if not p.is_file():
+            errors.append(f"MISSING_SPELL: {rel}")
+            continue
+        text = p.read_text(encoding="utf-8")
+        fm = parse_frontmatter(text)
+        name = fm.get("name", "")
+        desc = fm.get("description", "")
+        if not name:
+            errors.append(f"MISSING_FRONTMATTER_NAME: {rel}")
+        elif name in seen_names:
+            errors.append(f"DUPLICATE_SPELL_NAME: {name} in {rel}")
+        else:
+            seen_names.add(name)
+        if not desc or len(desc) < 20:
+            errors.append(f"MISSING_OR_SHORT_DESCRIPTION: {rel}")
+        if "## Quick-Cast Invocation" not in text:
+            errors.append(f"MISSING_QUICK_CAST_SECTION: {rel}")
+        checked.append(name)
+    return checked
+
+
+def check_required_docs(errors: list[str]) -> None:
+    for rel in REQUIRED_DOCS:
+        if not (ROOT / rel).is_file():
+            errors.append(f"MISSING_DOC: {rel}")
+
+
+def check_links(errors: list[str]) -> int:
+    count = 0
+    md_files = [ROOT / r for r in REQUIRED_DOCS + EXPECTED_SPELLS if (ROOT / r).is_file()]
+    for md in md_files:
+        text = md.read_text(encoding="utf-8")
+        for match in LINK_RE.finditer(text):
+            target = match.group(1).strip()
+            if (
+                not target
+                or target.startswith("#")
+                or target.startswith("http://")
+                or target.startswith("https://")
+                or target.startswith("mailto:")
+            ):
+                continue
+            path_part = target.split("#", 1)[0]
+            resolved = (md.parent / path_part).resolve()
+            count += 1
+            if not resolved.exists():
+                errors.append(f"BROKEN_LINK: {md.relative_to(ROOT)} -> {target}")
+    return count
+
+
+def check_ascii_attrib_and_secrets(errors: list[str]) -> int:
+    files = iter_repo_files()
+    for p in files:
+        raw = p.read_bytes()
+        rel = p.relative_to(ROOT)
+        try:
+            text = raw.decode("ascii")
+        except UnicodeDecodeError as exc:
+            errors.append(f"NON_ASCII: {rel} at byte {exc.start}")
+            continue
+        for pat in AI_ATTRIB_PATTERNS:
+            if pat.search(text):
+                errors.append(f"AI_ATTRIBUTION: {rel} matched {pat.pattern!r}")
+        if p.resolve() == pathlib.Path(__file__).resolve():
+            continue
+        for label, pat in SECRET_PATTERNS:
+            if pat.search(text):
+                errors.append(f"SECRET_OR_PII_HIT ({label}): {rel}")
+    return len(files)
+
+
+def main() -> int:
+    errors: list[str] = []
+    check_required_docs(errors)
+    spell_names = check_spells(errors)
+    link_count = check_links(errors)
+    file_count = check_ascii_attrib_and_secrets(errors)
+
+    if errors:
+        print("FAIL: rambler-spells verification failed:")
+        for e in errors:
+            print(f"  - {e}")
+        return 1
+
+    print(
+        "PASS: rambler-spells verified cleanly "
+        f"({len(spell_names)} spells: {', '.join(spell_names)}; "
+        f"{link_count} relative links OK; "
+        f"{file_count} ASCII/hygiene/secret-scanned files OK)."
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
