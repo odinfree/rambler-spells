@@ -35,7 +35,7 @@ Never let the author lane grade its own proof, code, or benchmark numbers.
 - **Resume, never re-ask:** Save the reviewer's conversation ID for follow-up rounds instead of resending full context packets.
 - Send **no secrets, API keys, or private data** to external third-party reviewer vendors.
 
-### 2. 4-Axis Hostile Tamper Mutants (Anti-Vacuity)
+### 2. 5-Axis Hostile Tamper Mutants & Composition Gate (Anti-Vacuity)
 
 A verifier earns trust only when deliberate corruptions fail closed (`rc != 0`). Inject at least one permanent failing mutant per axis:
 
@@ -43,8 +43,9 @@ A verifier earns trust only when deliberate corruptions fail closed (`rc != 0`).
 2. **Corner / degeneracy edge case:** Feed zero, identity, boundary width, skew input, or max-range value.
 3. **Stub / shortcut bypass:** Replace an active computation with a hardcoded shortcut, cached answer, or hidden helper call.
 4. **Hash / spec / envelope mismatch:** Mutate a pinned SHA-256, remove a required proof dependency, or exceed the size/timeout cap.
+5. **End-to-end composition & call-inclusive billing:** Chain EVERY new or modified sub-kernel directly inside the **real multi-stage pipeline** (never test only an isolated kernel while integration tests fall back to parent kernels, which hides twiddle/layout/ABI incompatibilities!). Bill **`total(nb)` call-inclusively** -- prologue, epilogue, setup/twiddle loads, and ABI stack alignment at the smallest real `nb` -- NEVER `cost(2) - cost(1)` delta subtraction. Enforce conservative claim reserves (`>= 10x` rounding/tail uncertainty, never razor-thin `1e-8`).
 
-If any mutant slips past with `rc == 0`, mark the verifier `VACUOUS` and suspend every score resting on it until the verifier kills the mutant.
+If any mutant slips past with `rc == 0`, or any new kernel is unchained or delta-billed, mark the verifier `VACUOUS` and suspend every score resting on it until fixed.
 
 ### 3. Paired Same-Input Measurement & Shot Autopsy
 
@@ -82,7 +83,7 @@ Before any public submission or publication release, verify all five checks on a
 2. **Resource envelope:** Enforce exact size limits (e.g., byte caps, archive diffs), memory caps, and strict wall-time timeouts matching the target evaluator.
 3. **Standalone spec & forbidden-symbol scan:** Confirm zero disallowed imports, hidden fallbacks, network calls, or prohibited instructions.
 4. **Secret / leak scan:** Scan the full packaged tree for API keys, credentials, absolute local paths, or unapproved drafts.
-5. **Hash-bound non-author receipt:** Confirm `REVIEW_PASS.md` (`VERDICT: PASS`) binds the exact SHA-256 of the artifact being uploaded.
+5. **Hash-bound non-author receipt & exact remote preflight:** Confirm `REVIEW_PASS.md` (`VERDICT: PASS`) binds the exact SHA-256 of the artifact being uploaded, AND run the exact remote schema/preflight validator (strict JSON Schema `required` fields, `additionalProperties: false`, container memory/CPU/wall caps) before asking for final sign-off or submitting.
 
 ## Anti-Patterns
 
@@ -97,10 +98,10 @@ Before any public submission or publication release, verify all five checks on a
 ```text
 Cast Spell 02 (Refute, Not Review) on {{CANDIDATE_PATH}} (expected baseline: {{PARENT_OR_BASELINE}}).
 1. Run a fresh, zero-shared-context non-author refuter pointing at the real directory (no copies or summaries; resume by conversation ID for follow-ups). Ask it to REFUTE, not review. Suspected weakness: {{SUSPECTED_WEAKNESS}}. Demand severity, file:line, concrete failure_scenario, smallest_fix, and unverified_gaps.
-2. Prove the verifier is non-vacuous with 4 hostile tamper mutants (math perturbation, corner/degeneracy, shortcut/stub bypass, hash/spec/envelope mismatch). Every mutant must exit non-zero.
+2. Prove the verifier is non-vacuous with 5 hostile checks (math perturbation, corner/degeneracy, shortcut/stub bypass, hash/spec/envelope mismatch, AND chained end-to-end composition using ONLY the billed new kernels + call-inclusive total(nb) billing with >=10x reserve). Every mutant must exit non-zero.
 3. Run paired same-input measurements against {{PARENT_OR_BASELINE}}. If any previously passing case fails, run shot autopsy (minimal input -> first divergence -> permanent regression).
 4. Record every number in the Verification Scope Ledger with (instrument, scope, branch/sha256, status) strictly separating LIVE_ACCEPTED / STAGED_AUDITED / LOCAL_MEASURED / MODELLED / SUSPENDED / KILLED.
-5. Pass the fail-closed pre-submit gate (clean rebuild, envelope caps, forbidden-symbol scan, leak scan, hash-bound REVIEW_PASS.md) before any upload.
+5. Pass the fail-closed pre-submit gate (clean rebuild, envelope caps, exact remote schema/preflight validator, forbidden-symbol scan, leak scan, hash-bound REVIEW_PASS.md) before any upload.
 ```
 
 ## Provenance

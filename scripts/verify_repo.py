@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import pathlib
 import re
+import subprocess
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -50,6 +51,11 @@ SECRET_PATTERNS = [
     ("hex_address_or_privkey", re.compile(r"\b0x[0-9a-fA-F]{40,}\b")),
     ("swiss_ahv", re.compile(r"\b756\.\d{4}\.\d{4}\.\d{2}\b")),
     ("polymarket_key", re.compile(r"\b" + "pmp" + r"_live_[A-Za-z0-9_]{16,}")),
+    ("github_classic_pat", re.compile(r"\b" + "ghp" + r"_[A-Za-z0-9]{30,}")),
+    ("github_fine_pat", re.compile(r"\b" + "github_pat" + r"_[A-Za-z0-9_]{22,}")),
+    ("aws_access_key", re.compile(r"\b" + "AKIA" + r"[0-9A-Z]{16}\b")),
+    ("hf_token", re.compile(r"\b" + "hf" + r"_[A-Za-z0-9]{30,}")),
+    ("anthropic_key", re.compile(r"\b" + "sk-ant" + r"-[A-Za-z0-9_-]{20,}")),
 ]
 
 AI_ATTRIB_PATTERNS = [
@@ -102,6 +108,8 @@ def check_spells(errors: list[str]) -> list[str]:
         desc = fm.get("description", "")
         if not name:
             errors.append(f"MISSING_FRONTMATTER_NAME: {rel}")
+        elif not name.startswith("rambler-"):
+            errors.append(f"BAD_SPELL_NAME_PREFIX: {name} in {rel} (expected rambler-*)")
         elif name in seen_names:
             errors.append(f"DUPLICATE_SPELL_NAME: {name} in {rel}")
         else:
@@ -110,6 +118,9 @@ def check_spells(errors: list[str]) -> list[str]:
             errors.append(f"MISSING_OR_SHORT_DESCRIPTION: {rel}")
         if "## Quick-Cast Invocation" not in text:
             errors.append(f"MISSING_QUICK_CAST_SECTION: {rel}")
+        fence_count = sum(1 for line in text.splitlines() if line.strip().startswith("```"))
+        if fence_count % 2 != 0:
+            errors.append(f"UNBALANCED_CODE_FENCE: {rel} ({fence_count} fences)")
         checked.append(name)
     return checked
 
@@ -164,12 +175,30 @@ def check_ascii_attrib_and_secrets(errors: list[str]) -> int:
     return len(files)
 
 
+def check_git_history_no_ai_attrib(errors: list[str]) -> None:
+    if not (ROOT / ".git").exists():
+        return
+    proc = subprocess.run(
+        ["git", "-C", str(ROOT), "log", "-n", "20", "--format=%B%n---END---"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if proc.returncode != 0:
+        errors.append("GIT_LOG_FAILED")
+        return
+    for pat in AI_ATTRIB_PATTERNS:
+        if pat.search(proc.stdout):
+            errors.append(f"GIT_COMMIT_AI_ATTRIBUTION: matched {pat.pattern!r}")
+
+
 def main() -> int:
     errors: list[str] = []
     check_required_docs(errors)
     spell_names = check_spells(errors)
     link_count = check_links(errors)
     file_count = check_ascii_attrib_and_secrets(errors)
+    check_git_history_no_ai_attrib(errors)
 
     if errors:
         print("FAIL: rambler-spells verification failed:")

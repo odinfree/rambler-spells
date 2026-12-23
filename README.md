@@ -27,13 +27,16 @@ Everything here is stripped down to portable, secret-free, contest-agnostic oper
 
 ## Install as Local Agent Skills
 
-Symlink the four spells into your agent skills directory (example for `~/.agents/skills/`):
+Symlink each spell under its exact frontmatter `name:` into your agent skills directory (example for `~/.agents/skills/` and `~/.claude/skills/`):
 
 ```sh
 REPO="$(pwd)"
-mkdir -p ~/.agents/skills
-for d in "$REPO"/spells/*; do
-  ln -sfn "$d" ~/.agents/skills/"$(basename "$d")"
+for target in ~/.agents/skills ~/.claude/skills; do
+  mkdir -p "$target"
+  for d in "$REPO"/spells/*; do
+    name="$(awk -F': ' '/^name:/{print $2; exit}' "$d/SKILL.md")"
+    ln -sfn "$d" "$target/$name"
+  done
 done
 ```
 

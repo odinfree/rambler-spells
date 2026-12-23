@@ -37,6 +37,8 @@ Maintain one pinned floor ledger shared by every lane so nobody prices against c
 
 Rules:
 - **A number obtained by subtraction is a plug, not a fact.** Measure or prove every row independently.
+- **Amdahl Ceiling Pre-Check:** Before building any replacement for a component with share `s`, compute the `0`-cost ceiling `score_if_free = log2(1 - s)`. If even a magically free component misses the target, kill the target chase on that component immediately.
+- **Scored-Unit & 3-Scale Mirage Guard:** Never promote a mechanism on a sub-metric proxy (`MUL` count, prime count, intermediate norm, or single small-scale toy). Price in the **exact scored unit** (e.g., total retired `Ir`, wall-clock, `Q*T`) and check `>= 3` problem scales so linear-in-`log(N)` blowups cannot masquerade as wins.
 - **Dominance-first rule:** Reject waves that polish a `< 20%` bucket while a `> 80%` bucket still dominates the score.
 - Attack the largest unowned `Measured - Floor` gap first.
 - Separate static counts from executed counts and keep exact machine/verifier units aligned.
@@ -62,7 +64,8 @@ When 4 attempts fail the same way (or a rival does something your encoding canno
 4. Name the **missing object** (a cell on your side that is empty or prohibitively costly).
 5. Check the **wider setting** (`relax-then-ratchet` / `rebind-the-binder`): temporarily lift a binding secondary constraint (e.g., qubit cap, memory cap, packed layout) so you can see what costs the cap was secretly forcing and whether a relaxed representation opens a new Pareto curve.
 6. Re-read old global kill switches (`shrink-the-kill-shadow`): check whether a mechanism was banned because of an ancient bug that a modern detector now catches, and re-open shadowed classes one by one.
-7. Price the **whole artifact** on paper before writing production code.
+7. Run a 15-minute **Obstruction-Inversion Probe** on every blocked object before accepting a wall: test (a) a weaker shadow of the easy property and (b) a state-representation swap that dissolves the obstruction.
+8. Price the **whole artifact** on paper before writing production code using explicit `uses * cost_per_use` on the real baseline seam (never invented scaling ratios like `1/k` or circular assumptions like `c <= 0.5`). Attach verbatim CAS/script/LaTeX receipts and run **two explicit self-break attempts** per candidate before promotion.
 
 ### 5. 1-Hour Toy-Instance Falsifier & Kill Certificates
 
@@ -79,8 +82,9 @@ Before investing heavy compute, GPU rentals, or low-level assembly:
 ## Anti-Patterns
 
 - **Micro-tweak theater:** Celebrating `-0.05%` register churn on a saturated incumbent as a breakthrough.
+- **Proxy-metric illusions:** Celebrating `33x` fewer `MUL`s or 1 fewer prime when the actual scored unit (`Ir`, carry chains, lazy headroom) gets worse.
 - **Premature incumbent comparison:** Killing a new family because Build #1 loses to Build #138 before checking its certified floor and gap-closing slope.
-- **Subtraction plugs:** Attributing leftover runtime/gates to an unmeasured bucket.
+- **Subtraction plugs & invented ratios:** Attributing leftover cost to an unmeasured bucket or assuming unverified `R = 1/k` / `c <= 0.5` constants instead of `uses * cost_per_use` on the real seam.
 - **Over-broad kills:** Recording a single failed parameter point or timeout as impossibility of the whole family.
 - **Tunnel vision:** Grinding one exhausted contest track while another track sits wide open.
 
@@ -89,9 +93,9 @@ Before investing heavy compute, GPU rentals, or low-level assembly:
 ```text
 Cast Spell 01 (Floor & Burn) on {{CONTEST_OR_TRACK}}.
 1. Pull live standings across all tracks, diff recent runner-up jumps, and flag any track already near its floor.
-2. Build a 3-column Floor Ledger (Measured | Formula | Certified Floor) with share% and unowned gaps. Reject edits to <20% buckets while a >80% bucket dominates.
+2. Build a 3-column Floor Ledger (Measured | Formula | Certified Floor) with share% and unowned gaps. Run the Amdahl 0-cost ceiling pre-check before building, price in the exact scored unit across >= 3 scales, and reject edits to <20% buckets while a >80% bucket dominates.
 3. Split into a Defense lane (protect current #1) and a Burn lane with an explicit dead-end prohibition against {{SATURATED_METHOD}}. Judge new architectures by paper floor + gap-closing velocity (kill after 2 zero-progress cycles).
-4. If stuck for 4 attempts (<5% progress), run a Rosetta 2-column dictionary to a twin field, name the missing object, and check if relaxing a secondary constraint opens a new regime.
+4. If stuck for 4 attempts (<5% progress), run a Rosetta 2-column dictionary to a twin field, name the missing object, check if relaxing a secondary constraint opens a new regime, and run a 15-min Obstruction-Inversion Probe before closing any wall. Ban invented ratios: require uses * cost_per_use on the real baseline seam, verbatim CAS/script receipts, and 2 self-break attempts.
 5. Validate every new idea with a <=60-min toy-instance falsifier + positive control. Output either a verified net cut or a scoped Kill Certificate with a reopening condition.
 ```
 

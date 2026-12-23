@@ -35,7 +35,8 @@ State the objective, deadline, remaining budget, ownership, and live tools at st
 
 Mine primary literature for **portable mechanisms**, not paper counts or summaries:
 
-- **Elicit systematic review:** Use for deep unresolved bottlenecks or when needing a cross-field perspective (high-recall search, thorough abstract/full-text screening, structured extraction). Check quota first and reuse sessions.
+- **Elicit systematic review:** Use for deep unresolved bottlenecks or when needing a cross-field perspective (high-recall search, thorough abstract/full-text screening, structured extraction). Check `GET /usage` first and reuse sessions; if Elicit returns `403`/quota error, fall back cleanly to `arXiv` LaTeX + `IACR ePrint` + `OpenAlex` + live CAS without stalling.
+- **No prose-only brainstorms:** Ban unanchored "council" files with zero live tool calls. Require verbatim MCP/CAS/LaTeX receipts (exact paper ID + theorem/equation number + toy-instance execution output) for every claimed mechanism.
 - **arXiv / IACR ePrint LaTeX source & citation trails:** Read the actual equations, assumptions, constants, and hidden bottlenecks in the source LaTeX (not just abstracts).
 - **De-galactic audit:** Separate asymptotic tricks (large galactic constants) from mechanisms that win at the contest's real input size.
 - **Seed extraction:** Convert every promising lemma into one concrete card:
@@ -69,7 +70,7 @@ Avoid greedy hill-climbing that erases promising diverse lineages before they ma
 
 - **Commit regularly to a private repo:** Push validated mechanisms, replay verifiers, and Kill Certificates throughout the campaign (author as owner only; zero AI co-author lines; zero secrets).
 - **Distill wins into reusable skills:** After landing a breakthrough or surviving a painful failure mode, extract the general rule into a clean `SKILL.md` so the next contest starts from this contest's ceiling.
-- **Closeout at deadline:** Stop new dispatches, reconcile and tear down all owned paid resources/jobs, settle actual costs in the ledger, pause any scheduler, record `LIVE_ACCEPTED` vs `STAGED_AUDITED` vs `KILLED` results, and write the next-session resumption note.
+- **Closeout & remote verdict verification:** Never mark a submission `LIVE_ACCEPTED` while it sits in `validating`/`queued`. Wait for or fetch the final remote verdict; if rejected, copy the verbatim remote `rejectionReason` straight into `DEAD_ENDS.md` and turn every caught flaw into a permanent Spell 02 regression. At deadline, stop new dispatches, reconcile and tear down all owned paid resources/jobs, settle actual costs in the ledger, pause any scheduler, record `LIVE_ACCEPTED` vs `STAGED_AUDITED` vs `KILLED` results, and write the next-session resumption note.
 
 ## Anti-Patterns
 
@@ -84,10 +85,10 @@ Avoid greedy hill-climbing that erases promising diverse lineages before they ma
 ```text
 Cast Spell 04 (Fruit of the Loop) on {{PROJECT_OR_CONTEST}} (repo: {{PRIVATE_REPO}}, horizon: {{HORIZON}}, rolling-24h budget: {{BUDGET}}).
 1. Pin Config, single Budget Ledger, and Coordinator Lock first. Run the cadence: question -> literature/first-principles -> falsifiable hypothesis -> smallest decisive experiment -> independent verify -> record -> follow-ups.
-2. Mine primary literature (Elicit + arXiv/ePrint LaTeX + OpenAlex) for portable, non-galactic mechanisms. Turn each lead into a falsifiable card tied to our Floor Ledger.
+2. Mine primary literature (Elicit after `GET /usage`, falling back to arXiv/ePrint LaTeX + OpenAlex + CAS on `403`/quota) for portable, non-galactic mechanisms. Ban prose-only brainstorms: require verbatim tool/theorem/CAS receipts tied to our Floor Ledger.
 3. Keep anti-amnesia state on disk (QUEUE.md, FINDINGS.md, DEAD_ENDS.md with exact failure modes -- never log a timeout as impossibility) and partition diverse ideas in a QD archive so incumbents never evict young wall-breakers.
 4. Before every pivot or handover, create an immutable checkpoint (commit + tag + SHA-256 manifest + replay command). On moving leaderboards, keep wins as rebaseable patches (stack/NN-slug/).
-5. Commit validated findings, verifiers, and distilled reusable skills to {{PRIVATE_REPO}} regularly. At deadline, stop/reconcile owned jobs and paid resources and write a crisp closeout.
+5. Commit validated findings, verifiers, and distilled reusable skills to {{PRIVATE_REPO}} regularly. Never mark `validating`/`queued` as accepted; verify final remote verdicts and log verbatim rejection reasons as Spell 02 regressions. At deadline, stop/reconcile owned jobs and paid resources and write a crisp closeout.
 ```
 
 ## Provenance
