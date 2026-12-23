@@ -192,6 +192,22 @@ def check_git_history_no_ai_attrib(errors: list[str]) -> None:
             errors.append(f"GIT_COMMIT_AI_ATTRIBUTION: matched {pat.pattern!r}")
 
 
+def check_tool_selftests(errors: list[str]) -> None:
+    for rel in ("scripts/floor_ledger.py", "scripts/refute_gate.py"):
+        p = ROOT / rel
+        if not p.is_file():
+            errors.append(f"MISSING_TOOL: {rel}")
+            continue
+        proc = subprocess.run(
+            [sys.executable, str(p), "selftest"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if proc.returncode != 0:
+            errors.append(f"TOOL_SELFTEST_FAILED: {rel} ({proc.stdout.strip()} {proc.stderr.strip()})")
+
+
 def main() -> int:
     errors: list[str] = []
     check_required_docs(errors)
@@ -199,6 +215,7 @@ def main() -> int:
     link_count = check_links(errors)
     file_count = check_ascii_attrib_and_secrets(errors)
     check_git_history_no_ai_attrib(errors)
+    check_tool_selftests(errors)
 
     if errors:
         print("FAIL: rambler-spells verification failed:")

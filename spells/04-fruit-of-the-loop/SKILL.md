@@ -38,6 +38,7 @@ Mine primary literature for **portable mechanisms**, not paper counts or summari
 - **Elicit systematic review:** Use for deep unresolved bottlenecks or when needing a cross-field perspective (high-recall search, thorough abstract/full-text screening, structured extraction). Check `GET /usage` first and reuse sessions; if Elicit returns `403`/quota error, fall back cleanly to `arXiv` LaTeX + `IACR ePrint` + `OpenAlex` + live CAS without stalling.
 - **No prose-only brainstorms:** Ban unanchored "council" files with zero live tool calls. Require verbatim MCP/CAS/LaTeX receipts (exact paper ID + theorem/equation number + toy-instance execution output) for every claimed mechanism.
 - **arXiv / IACR ePrint LaTeX source & citation trails:** Read the actual equations, assumptions, constants, and hidden bottlenecks in the source LaTeX (not just abstracts).
+- **0-day preprint & rival-diff radar:** On active leaderboards, check new daily preprints and recent rival score jumps before each cycle so fresh breakthroughs are ported before rivals stabilize them.
 - **De-galactic audit:** Separate asymptotic tricks (large galactic constants) from mechanisms that win at the contest's real input size.
 - **Seed extraction:** Convert every promising lemma into one concrete card:
   - *Mechanism & primary source*

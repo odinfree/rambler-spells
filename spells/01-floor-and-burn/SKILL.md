@@ -23,13 +23,13 @@ Do NOT cast on a lane that is still making measured structural gains above 5% pe
 
 ### 1. Portfolio & Frontier Triage (Before Coding)
 
-1. Pull the live standings across **all** contest tracks, not just the track currently open in your tab. Compare each track's live leader against its theoretical or certified floor and pivot away from tracks already near their ceiling.
+1. Pull the live standings across **all** contest tracks via the live API/CLI (never stale cached notes!), not just the track currently open in your tab. Flag micro-snipes or overtaken tracks immediately (`holder != us`), compare each track's live leader against its certified floor, and pivot away from tracks already near their ceiling.
 2. Run **frontier archaeology** on recent runner-up jumps: diff each accepted jump against its exact predecessor, isolate the single mechanism that moved the score, and distinguish genuine architectural cuts from brute-force grinding or margin tuning.
 3. Record exact baseline identifiers: contest rules, scoring formula, resource caps, commit/submission hash, and target bar.
 
 ### 2. 3-Column Floor Ledger & Dominance-First Rule
 
-Maintain one pinned floor ledger shared by every lane so nobody prices against conflicting bases:
+Maintain one pinned floor ledger shared by every lane so nobody prices against conflicting bases (run `python3 scripts/floor_ledger.py audit <spec.json>` and `python3 scripts/floor_ledger.py slope <scales.json>` to enforce fail-closed):
 
 | Cost Bucket | Share of Total | Measured | Implementation Formula | Certified Floor | Unowned Gap (`Measured - Floor`) |
 | --- | ---: | ---: | ---: | ---: | ---: |

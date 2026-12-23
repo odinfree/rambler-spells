@@ -77,7 +77,7 @@ Use only strict, non-overlapping statuses:
 
 ### 5. Fail-Closed Pre-Submit Gate
 
-Before any public submission or publication release, verify all five checks on a clean build:
+Run `python3 scripts/refute_gate.py check <candidate_dir> --ledger <scope.json>` and verify all five checks on a clean build before any public submission or publication release:
 
 1. **Deterministic / clean-clone rebuild:** Build in a fresh directory and confirm binary/output parity (or dual-compiler/dual-arch parity when applicable).
 2. **Resource envelope:** Enforce exact size limits (e.g., byte caps, archive diffs), memory caps, and strict wall-time timeouts matching the target evaluator.
