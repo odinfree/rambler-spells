@@ -43,6 +43,9 @@ REQUIRED_AXES = [
     "chained_end_to_end",
 ]
 
+CACHE_NAMES = {"__pycache__", ".DS_Store"}
+CACHE_SUFFIXES = {".pyc", ".pyo", ".o", ".so"}
+
 SECRET_PATTERNS = [
     ("groq_key", re.compile(r"\b" + "gsk" + r"_[A-Za-z0-9]{20,}")),
     ("openai_or_anthropic_key", re.compile(r"\b" + "sk" + r"-[A-Za-z0-9_-]{20,}")),
@@ -67,19 +70,22 @@ def check_candidate(
     max_bytes: int = 1_048_576,
     max_file_bytes: int = 65_536,
     ledger_path: pathlib.Path | None = None,
+    max_files: int | None = None,
 ) -> list[str]:
     errors: list[str] = []
     if not cand.is_dir():
         return [f"NOT_A_DIR: {cand}"]
 
     total_bytes = 0
+    file_count = 0
     for p in sorted(cand.rglob("*")):
         rel = p.relative_to(cand)
-        if p.name == "__pycache__" or p.suffix == ".pyc":
+        if p.name in CACHE_NAMES or p.name.startswith("._") or p.suffix in CACHE_SUFFIXES:
             errors.append(f"CACHE_ARTIFACT: {rel}")
             continue
         if not p.is_file():
             continue
+        file_count += 1
         size = p.stat().st_size
         total_bytes += size
         if size > max_file_bytes:
@@ -99,6 +105,8 @@ def check_candidate(
 
     if total_bytes > max_bytes:
         errors.append(f"ARCHIVE_TOO_LARGE: {total_bytes} > {max_bytes}")
+    if max_files is not None and file_count > max_files:
+        errors.append(f"TOO_MANY_FILES: {file_count} > {max_files}")
 
     sub_json = cand / "submission.json"
     if sub_json.is_file():
@@ -317,11 +325,21 @@ def selftest() -> int:
             print("SELFTEST FAIL (SCHEMA_MISSING_REQUIRED not caught)")
             return 1
 
-        # Tamper 2: __pycache__
+        # Tamper 2: __pycache__ + .DS_Store + max_files overflow
         bad2 = root / "bad2"
         (bad2 / "__pycache__").mkdir(parents=True)
-        if not any("CACHE_ARTIFACT" in e for e in check_candidate(bad2)):
-            print("SELFTEST FAIL (CACHE_ARTIFACT not caught)")
+        (bad2 / ".DS_Store").write_text("x", encoding="ascii")
+        (bad2 / "a.txt").write_text("ok", encoding="ascii")
+        (bad2 / "b.txt").write_text("ok", encoding="ascii")
+        b2c = check_candidate(bad2, max_files=1)
+        if not any("CACHE_ARTIFACT: __pycache__" in e for e in b2c):
+            print("SELFTEST FAIL (CACHE_ARTIFACT __pycache__ not caught)")
+            return 1
+        if not any("CACHE_ARTIFACT: .DS_Store" in e for e in b2c):
+            print("SELFTEST FAIL (CACHE_ARTIFACT .DS_Store not caught)")
+            return 1
+        if not any("TOO_MANY_FILES" in e for e in b2c):
+            print("SELFTEST FAIL (TOO_MANY_FILES not caught)")
             return 1
 
         # Tamper 3: missing axis 5 + delta billing + premature LIVE_ACCEPTED
@@ -388,7 +406,7 @@ def main() -> int:
     if len(sys.argv) < 2:
         print(
             "Usage: refute_gate.py <check|selftest> [candidate_dir] [--max-bytes N] "
-            "[--max-file-bytes N] [--ledger scope.json]",
+            "[--max-file-bytes N] [--max-files N] [--ledger scope.json]",
             file=sys.stderr,
         )
         return 2
@@ -402,6 +420,7 @@ def main() -> int:
     cand = pathlib.Path(sys.argv[2])
     max_bytes = 1_048_576
     max_file_bytes = 65_536
+    max_files: int | None = None
     ledger_path: pathlib.Path | None = None
     i = 3
     while i < len(sys.argv):
@@ -412,6 +431,9 @@ def main() -> int:
         elif arg == "--max-file-bytes":
             max_file_bytes = int(sys.argv[i + 1])
             i += 2
+        elif arg == "--max-files":
+            max_files = int(sys.argv[i + 1])
+            i += 2
         elif arg == "--ledger":
             ledger_path = pathlib.Path(sys.argv[i + 1])
             i += 2
@@ -419,7 +441,7 @@ def main() -> int:
             print(f"Unknown option: {arg}", file=sys.stderr)
             return 2
 
-    errors = check_candidate(cand, max_bytes, max_file_bytes, ledger_path)
+    errors = check_candidate(cand, max_bytes, max_file_bytes, ledger_path, max_files)
     if errors:
         print("FAIL: refute_gate.py found blocking issues:")
         for e in errors:

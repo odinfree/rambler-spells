@@ -36,7 +36,7 @@ Do not burn frontier reasoning quota on mechanical work. Separate roles cleanly:
 | Role | Recommended Tier | Responsibilities | Must NOT Do |
 | --- | --- | --- | --- |
 | **Orchestrator** | Frontier (high/xhigh) | Owns floor ledger, disjoint task boundaries, git/submissions, and stop/pivot calls. | Do not get trapped executing long grunt loops. |
-| **Specialists / Refuters** | Frontier max/xhigh (cross-provider where possible) | Representation shifts, proofs, architecture design, cold-read refutation. | Do not run repetitive sweeps or log parsing. |
+| **Specialists / Refuters** | Frontier max/xhigh (mix orchestrator/high tiers on routine follow-ons) | Representation shifts, proofs, architecture design, cold-read refutation. | Do not pin every lane to max/`xhigh` or run repetitive sweeps and log parsing. |
 | **Grunters** | Fast / lower-tier model | Mechanical sweeps, test harnesses, log extraction, formatting, routine edits. | Do not approve final architecture or sign off reviews. |
 | **Heavy Compute** | Scheduled cluster (`nrun` / Nomad) or bounded cloud GPU lane | Multi-GB or multi-minute CPU/GPU hunts, evaluations, builds. | Do not pile heavy jobs onto interactive coordinator hosts. |
 
@@ -61,6 +61,8 @@ Instead, operate with honest engineering scope separation:
 
 1. **Separate pure engineering specs from ops/branding:** Give coding workers truthful, self-contained mathematical, compiler, or kernel specs with local test fixtures. Keep contest branding, remote SSH/rental plumbing, and submission checklists in the coordinator/ops lane.
 2. **Verify provider balance and rendered pane text 5-10 seconds after dispatch:** Never trust `state: live` alone. Read the rendered pane (`hc read <pane>`) to catch silent TUI billing/auth errors (e.g., `Insufficient Balance`, expired keys), paste-without-Enter drafts, workspace trust dialogs, immediate refusals, or silent downgrade banners (e.g., switched to a weaker model). Keep a verified fallback provider ready.
+   - **Stale cached sessions after CLI login/update:** Running worker PIDs keep their old auth session in memory. If a fresh shell `usage` check shows healthy quota while existing panes still report `Out of AI credits` / auth errors, do **not** declare the account exhausted -- retire the stale PIDs and relaunch fresh processes (optionally resuming saved conversation IDs).
+   - **Wait for turn finalization before retiring signaling workers:** Workers frequently send their completion message before writing the final manifest entry. Confirm `status == done` and run final checksum verification *before* `hc kill && hc rm`.
 3. **Isolate contaminated panes instead of retrying in place:** Once a session history contains a flagged turn, retrying structural prompts in that same pane burns quota on repeated refusals.
    - Stop sending structural-design prompts to the flagged pane.
    - Reassign it only to its accepted narrow scope (such as independent arithmetic diff/hash checks), or retire it.

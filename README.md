@@ -25,7 +25,8 @@ Everything here is stripped down to portable, secret-free, contest-agnostic oper
 - [spells/04-fruit-of-the-loop/SKILL.md](spells/04-fruit-of-the-loop/SKILL.md) -- `rambler-fruit-of-the-loop`
 - [scripts/verify_repo.py](scripts/verify_repo.py) -- Zero-dependency offline verifier (frontmatter, links, pure ASCII, no AI attribution, secret/PII scan, and tool selftests).
 - [scripts/floor_ledger.py](scripts/floor_ledger.py) -- Executable Spell 01 engine (3-column Floor Ledger audit, Amdahl 0-cost ceiling, dominance-first gate, and >=3-scale toy-mirage slope check).
-- [scripts/refute_gate.py](scripts/refute_gate.py) -- Executable Spell 02 engine (5-axis mutant ledger, chained/call-inclusive billing gate, remote schema `required` check, cache/secret/ASCII/size scan).
+- [scripts/refute_gate.py](scripts/refute_gate.py) -- Executable Spell 02 engine (5-axis mutant ledger, chained/call-inclusive billing gate, remote schema `required` check, cache/object/secret/ASCII/size/file-count scan).
+- [scripts/brief_lint.py](scripts/brief_lint.py) -- Executable Spell 03 clean-room brief linter (flags ops/branding terms, safety-classifier triggers, trailing `EOF`, and missing `PYTHONDONTWRITEBYTECODE=1` guards before worker dispatch).
 
 ## Install as Local Agent Skills
 
