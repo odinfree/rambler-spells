@@ -67,6 +67,7 @@ Instead, operate with honest engineering scope separation:
    - Stop sending structural-design prompts to the flagged pane.
    - Reassign it only to its accepted narrow scope (such as independent arithmetic diff/hash checks), or retire it.
    - Inspect the files and artifacts produced right before interruption, verify them independently, and continue cleanly in a fresh unflagged session or provider off disk state.
+4. **Domain-fit provider routing:** When a provider refuses a domain by policy (not a noisy wording false positive -- e.g., it declines cryptanalytic optimization or cost modeling even under plain technical framing), do NOT retry or try to disguise the context. Route that provider cleanly to genuinely permitted parallel tracks (e.g., proofs, compilers, defensive engineering) and run the refused track exclusively on eligible providers.
 
 ### 5. Hard Confirmation Gates
 

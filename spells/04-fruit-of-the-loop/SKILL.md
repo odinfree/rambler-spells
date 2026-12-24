@@ -71,7 +71,7 @@ Avoid greedy hill-climbing that erases promising diverse lineages before they ma
 
 - **Commit regularly to a private repo:** Push validated mechanisms, replay verifiers, and Kill Certificates throughout the campaign (author as owner only; zero AI co-author lines; zero secrets).
 - **Distill wins into reusable skills:** After landing a breakthrough or surviving a painful failure mode, extract the general rule into a clean `SKILL.md` so the next contest starts from this contest's ceiling.
-- **Closeout & remote verdict verification:** Never mark a submission `LIVE_ACCEPTED` while it sits in `validating`/`queued`. Wait for or fetch the final remote verdict; if rejected, copy the verbatim remote `rejectionReason` straight into `DEAD_ENDS.md` and turn every caught flaw into a permanent Spell 02 regression. At deadline, stop new dispatches, reconcile and tear down all owned paid resources/jobs, settle actual costs in the ledger, pause any scheduler, record `LIVE_ACCEPTED` vs `STAGED_AUDITED` vs `KILLED` results, and write the next-session resumption note.
+- **Closeout & remote verdict verification:** Never mark a submission `LIVE_ACCEPTED` while it sits in `validating`/`queued`. Wait for or fetch the final remote verdict; if rejected, copy the verbatim remote `rejectionReason` straight into `DEAD_ENDS.md` and turn every caught flaw into a permanent Spell 02 / `rci_audit.py` / `refute_gate.py` regression (including any cost-model intent violation, not just numeric bugs). At deadline, stop new dispatches, reconcile and tear down all owned paid resources/jobs, settle actual costs in the ledger, pause any scheduler, record `LIVE_ACCEPTED` vs `STAGED_AUDITED` vs `KILLED` results, and write the next-session resumption note.
 
 ## Anti-Patterns
 

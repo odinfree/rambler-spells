@@ -49,6 +49,7 @@ Run two distinct modes side by side. Never let an incumbent-fitted gate kill a n
 
 - **Defense lane:** Protects the verified leader and searches safe local optimizations inside the incumbent family.
 - **Burn lane (structurally free):** Challenges the load-bearing assumption that keeps the leader stuck. Change at least two architecture dimensions (algorithm family, state representation, memory regime, or arithmetic/proof structure), including one major dimension.
+- **Intent alignment (Burn vs Defense):** Never disguise `< 5%` defense polishing as a Burn breakthrough. Reconcile optimistic paper projections against actual assembled/measured costs honestly before scaling or promoting a stack.
 - **Closing-the-Gap rule:** A brand-new architecture is almost never faster than a 100-iteration incumbent on its first build. Judge it by:
   1. **Optimistic paper floor:** Does the certified/optimistic lower bound clear the discontinuity bar (for example, `-30%` to `-60%` vs live #1)? If not, kill immediately.
   2. **Velocity:** Does each iteration keep closing the gap? Kill after 2 consecutive cycles with zero structural progress.
@@ -72,8 +73,9 @@ When 4 attempts fail the same way (or a rival does something your encoding canno
 Before investing heavy compute, GPU rentals, or low-level assembly:
 
 1. Construct an exact small/toy instance (e.g., toy prime, small curve, tiny dimension, or reduced verifier) with a **positive control** that reproduces the known baseline.
-2. Give the hypothesis `<= 60 minutes` to either show a positive net cut on the whole objective or hit a hard obstruction.
-3. End every failed test with a **Kill Certificate** containing:
+2. **Cost-model legality pre-check:** Before writing assembly or scaling up, confirm the mechanism obeys the spirit of the target cost model: every proposed lookup or table fits inside each node's private address space or charges full remote network transfers, and zero work is offloaded to uncharged peripherals or external shared ROMs.
+3. Give the hypothesis `<= 60 minutes` to either show a positive net cut on the whole objective or hit a hard obstruction.
+4. End every failed test with a **Kill Certificate** containing:
    - Exact mechanism and hypothesis tested.
    - Tested scope (parameters, assumptions, size range).
    - Measured evidence or exact obstruction.

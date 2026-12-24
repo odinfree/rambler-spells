@@ -35,6 +35,7 @@ Never let the author lane grade its own proof, code, or benchmark numbers.
 - **Resume, never re-ask:** Save the reviewer's conversation ID for follow-up rounds instead of resending full context packets.
 - **True cross-vendor independence:** Record `author_provider` and `reviewer_provider` explicitly. If both share the same model family/vendor, tag the sign-off `PARTIAL_INDEPENDENCE` with a documented waiver reason -- never treat same-vendor review as full cross-vendor sign-off when another vendor is available.
 - **Baseline-aware packets (no textbook strawmen):** Always give the refuter the real baseline files and exact measured baseline numbers. Never withhold baseline internals to "avoid bias" -- doing so causes the refuter to attack a textbook strawman instead of the real incumbent.
+- **Cost-model & rule-intent audit (anti-gaming):** Explicitly ask the refuter whether any claimed win violates the **spirit** of the cost model -- offloading addressing, lookups, storage, or transfers to uncharged peripherals, passive-wire apertures, external shared ROMs, or wider-than-architecture pointers. Transparency/disclosure never waives protected cost-model rules.
 - Send **no secrets, API keys, or private data** to external third-party reviewer vendors.
 
 ### 2. 5-Axis Hostile Tamper Mutants & Composition Gate (Anti-Vacuity)
@@ -45,7 +46,7 @@ A verifier earns trust only when deliberate corruptions fail closed (`rc != 0`).
 2. **Corner / degeneracy edge case:** Feed zero, identity, boundary width, skew input, or max-range value.
 3. **Stub / shortcut bypass:** Replace an active computation with a hardcoded shortcut, cached answer, or hidden helper call.
 4. **Hash / spec / envelope mismatch:** Mutate a pinned SHA-256, remove a required proof dependency, or exceed the size/timeout cap.
-5. **End-to-end composition & call-inclusive billing:** Chain EVERY new or modified sub-kernel directly inside the **real multi-stage pipeline** (never test only an isolated kernel while integration tests fall back to parent kernels, which hides twiddle/layout/ABI incompatibilities!). **Zero-shim chaining across non-trivial blocks:** Never insert Python/glue normalization, re-centering (`center_mod`), or range-clamping shims between chained compiled/assembly stages. Feed stage `k`'s raw bit output directly into stage `k+1`, test non-trivial multi-dimensional blocks (not only lane-0 / identity-twiddle cases), and verify full precomputed-table memory scaling across all distinct parameter tuples. Bill **`total(nb)` call-inclusively** -- prologue, epilogue, setup/twiddle loads, and ABI stack alignment at the smallest real `nb` -- NEVER `cost(2) - cost(1)` delta subtraction. Enforce conservative claim reserves (`>= 10x` rounding/tail uncertainty, never razor-thin `1e-8`).
+5. **End-to-end composition & call-inclusive billing:** Chain EVERY new or modified sub-kernel directly inside **one contiguous real multi-stage pipeline** (never test isolated kernel pairs or fall back to parent kernels, which hides twiddle/layout/ABI incompatibilities!), and run **every declared CLI/schema mode** (`default`, `ablation`, `diagnostics`, etc.) to `rc=0`. **Zero-shim chaining across non-trivial blocks:** Never insert Python/glue normalization, re-centering (`center_mod`), or range-clamping shims between chained compiled/assembly stages. Feed stage `k`'s raw bit output directly into stage `k+1`, test non-trivial multi-dimensional blocks (not only lane-0 / identity-twiddle cases), and verify full precomputed-table memory scaling across all distinct parameter tuples. Bill **`total(nb)` call-inclusively** -- prologue, epilogue, setup/twiddle loads, and ABI stack alignment at the smallest real `nb` -- NEVER `cost(2) - cost(1)` delta subtraction. Enforce conservative claim reserves (`>= 10x` rounding/tail uncertainty, never razor-thin `1e-8`).
 
 - **Mutate every new runtime guard & hot fast path:** Every newly added runtime check in the verifier/evidence script (e.g., prologue overhead, sub-transform billing, row-sum reconciliation) must have its own **positive-violation mutant** proving that injecting a real violation flips the guard from `True` to `False` (catches sign/formula bugs inside the guard itself). Likewise, inject at least one mutant inside **every unrolled fast path** (and every non-trivial recursion/merge arity, such as `n_merges == 2` rather than only `n_merges == 1`) -- random full-range test inputs frequently route 100% of calls to the slow fallback, letting broken fast paths survive `rc == 0`.
 - **Outward-rounded directional bounds:** Every published inequality must round **outward** against exact rational (`Fraction`) arithmetic -- **floor** for `>=` lower bounds and **ceil** for `<=` upper bounds. Rounding `2258.897739` up to `>= 2258.898` creates a false mathematical claim even when the underlying code is exact.
@@ -81,15 +82,17 @@ Use only strict, non-overlapping statuses:
 - `SUSPENDED`: Upstream dependency, hash, or verifier failed; propagate immediately to all dependants.
 - `KILLED`: Falsified with a scoped Kill Certificate.
 
-### 5. Fail-Closed Pre-Submit Gate
+### 5. Intent-Focused RCI Loop & Fail-Closed Pre-Submit Gate
 
-Run `python3 scripts/refute_gate.py check <candidate_dir> --ledger <scope.json>` and verify all five checks on a clean build before any public submission or publication release:
+Run **Intent-Focused RCI (`Review -> Critique -> Improve`)** before any submission: verify the artifact actually serves the real goal, obeys the spirit of the cost model, closes every opened `BLOCKER` ID across strictly increasing non-author rounds, and leaves `intent_gaps_open == 0`. Validate the ledger with `python3 scripts/rci_audit.py audit <rci.json>`.
+
+Then run `python3 scripts/refute_gate.py check <candidate_dir> --ledger <scope.json> --receipt <REVIEW_PASS.md>` and verify all five checks on a clean build before any public submission or publication release:
 
 1. **Deterministic / clean-clone rebuild:** Build in a fresh directory and confirm binary/output parity (or dual-compiler/dual-arch parity when applicable).
 2. **Resource envelope:** Enforce exact size limits (e.g., byte caps, archive diffs), memory caps, and strict wall-time timeouts matching the target evaluator.
 3. **Standalone spec & forbidden-symbol scan:** Confirm zero disallowed imports, hidden fallbacks, network calls, or prohibited instructions.
 4. **Secret / leak scan:** Scan the full packaged tree for API keys, credentials, absolute local paths, or unapproved drafts.
-5. **Hash-bound non-author receipt & exact remote preflight:** Confirm `REVIEW_PASS.md` (`VERDICT: PASS`) binds the exact SHA-256 of the artifact being uploaded, AND run the exact remote schema/preflight validator (strict JSON Schema `required` fields, `additionalProperties: false`, container memory/CPU/wall caps) before asking for final sign-off or submitting.
+5. **Hash-bound non-author receipt & exact remote preflight:** Confirm `REVIEW_PASS.md` carries a bare `^VERDICT: PASS` line AND binds the exact computed `dir_sha256` of the staged directory being uploaded (catches stale-copy swap bugs immediately via `--receipt`), AND run the exact remote schema/preflight validator (strict JSON Schema `required` fields, `additionalProperties: false`, container memory/CPU/wall caps) before asking for final sign-off or submitting.
 
 ## Anti-Patterns
 
@@ -98,7 +101,9 @@ Run `python3 scripts/refute_gate.py check <candidate_dir> --ledger <scope.json>`
 - Accepting empty stdout with exit code 0 from a CLI judge.
 - Merging unverified leaves with ad-hoc "rescue edits" at integration time (use frozen compositions and re-verify the merged artifact).
 - Silently overwriting a historical score when a verifier rule changes.
-- Inserting a glue/normalization shim between chained stages in integration tests, or testing only trivial lane-0 / identity-twiddle blocks.
+- Inserting a glue/normalization shim between chained stages in integration tests, testing only isolated kernel pairs, skipping declared CLI modes, or testing only trivial lane-0 / identity-twiddle blocks.
+- Treating disclosure of an unbilled offload (passive-wire aperture, external shared ROM, uncharged remote lookup) as a waiver of protected cost-model rules.
+- Uploading a staged directory whose `dir_sha256` was not checked directly against the `REVIEW_PASS.md` receipt.
 - Shipping a new runtime guard without a positive-violation mutant proving it fails on bad input.
 - Withholding real baseline internals from a cross-vendor refuter.
 
@@ -106,11 +111,11 @@ Run `python3 scripts/refute_gate.py check <candidate_dir> --ledger <scope.json>`
 
 ```text
 Cast Spell 02 (Refute, Not Review) on {{CANDIDATE_PATH}} (expected baseline: {{PARENT_OR_BASELINE}}).
-1. Run a fresh, zero-shared-context non-author refuter pointing at the real directory with real baseline files/numbers supplied (no copies, summaries, or withheld baseline internals; resume by conversation ID for follow-ups). Record author_provider and reviewer_provider explicitly (tag same-vendor fallback as PARTIAL_INDEPENDENCE with a waiver reason). Ask it to REFUTE, not review. Suspected weakness: {{SUSPECTED_WEAKNESS}}. Demand severity, file:line, concrete failure_scenario, smallest_fix, and unverified_gaps.
-2. Prove the verifier is non-vacuous with 5 hostile checks (math perturbation, corner/degeneracy, shortcut/stub bypass, hash/spec/envelope mismatch, AND zero-shim chained end-to-end composition across non-trivial blocks using ONLY the billed new kernels + call-inclusive total(nb) billing with >=10x reserve), plus a positive-violation mutant on every newly added runtime guard. Every mutant must exit non-zero.
+1. Run a fresh, zero-shared-context non-author refuter pointing at the real directory with real baseline files/numbers supplied (no copies, summaries, or withheld baseline internals; resume by conversation ID for follow-ups). Record author_provider and reviewer_provider explicitly (tag same-vendor fallback as PARTIAL_INDEPENDENCE with a waiver reason). Ask it to REFUTE, not review, including a Cost-Model & Rule-Intent Audit (no uncharged offloads, passive-wire apertures, external shared ROMs, or disclosure-as-waiver). Suspected weakness: {{SUSPECTED_WEAKNESS}}. Demand severity, file:line, concrete failure_scenario, smallest_fix, and unverified_gaps.
+2. Prove the verifier is non-vacuous with 5 hostile checks (math perturbation, corner/degeneracy, shortcut/stub bypass, hash/spec/envelope mismatch, AND one contiguous zero-shim chained end-to-end pipeline across non-trivial blocks using ONLY the billed new kernels with all declared modes rc=0 + call-inclusive total(nb) billing and >=10x reserve), plus a positive-violation mutant on every newly added runtime guard. Every mutant must exit non-zero.
 3. Run paired same-input measurements against {{PARENT_OR_BASELINE}}. If any previously passing case fails, run shot autopsy (minimal input -> first divergence -> permanent regression).
 4. Record every number in the Verification Scope Ledger with (instrument, scope, branch/sha256, status) strictly separating LIVE_ACCEPTED / STAGED_AUDITED / LOCAL_MEASURED / MODELLED / SUSPENDED / KILLED.
-5. Pass the fail-closed pre-submit gate (clean rebuild, envelope caps, exact remote schema/preflight validator, forbidden-symbol scan, leak scan, hash-bound REVIEW_PASS.md) before any upload.
+5. Pass `scripts/rci_audit.py audit <rci.json>` (all blockers closed, intent_gaps_open == 0) AND `scripts/refute_gate.py check <dir> --ledger <scope.json> --receipt <REVIEW_PASS.md>` (clean rebuild, envelope caps, exact remote schema/preflight validator, forbidden-symbol scan, leak scan, exact staged dir_sha256 match) before any upload.
 ```
 
 ## Provenance

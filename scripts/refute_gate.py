@@ -10,16 +10,21 @@ Checks candidate directories for common remote-preflight killers:
 - submission.json experiments[*].input_schema missing "required" when
   additionalProperties is false
 - Optional Verification Scope Ledger (--ledger scope.json) enforcing valid
-  statuses and all 5 hostile axes (including zero-shim chained_end_to_end on
-  non-trivial blocks, mutated runtime guards, cross-vendor / baseline-aware
+  statuses, all 5 hostile axes (including zero-shim contiguous
+  chained_end_to_end on non-trivial blocks with all declared modes rc=0),
+  cost_model_intent (no uncharged offloads, transfers/builds billed, per-node
+  memory within cap), mutated runtime guards, cross-vendor / baseline-aware
   review checks, call_inclusive_billing, and conservative reserve >= 10x
-  uncertainty).
+  uncertainty.
+- Optional hash-bound receipt check (--receipt REVIEW_PASS.md) verifying a bare
+  VERDICT: PASS line and exact dir_sha256 binding against candidate_dir.
 
 Pure stdlib, zero external dependencies, pure ASCII.
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
 import pathlib
 import re
@@ -65,12 +70,44 @@ AI_ATTRIB_PATTERNS = [
 ]
 
 
+def compute_dir_sha256(cand: pathlib.Path) -> str:
+    """Compute sha256 over sorted (relpath + NUL + raw bytes), excluding cache artifacts."""
+    h = hashlib.sha256()
+    for p in sorted(cand.rglob("*")):
+        rel_path = p.relative_to(cand)
+        if any(part in CACHE_NAMES or part.startswith("._") for part in rel_path.parts):
+            continue
+        if p.suffix in CACHE_SUFFIXES or not p.is_file():
+            continue
+        rel = rel_path.as_posix()
+        h.update(rel.encode("utf-8") + b"\0" + p.read_bytes())
+    return h.hexdigest()
+
+
+def check_receipt(cand: pathlib.Path, receipt_path: pathlib.Path) -> list[str]:
+    errors: list[str] = []
+    if not receipt_path.is_file():
+        return [f"RECEIPT_MISSING: {receipt_path}"]
+    text = receipt_path.read_text(encoding="ascii")
+    if not re.search(r"^VERDICT:\s*PASS\b", text, re.M):
+        errors.append(
+            f"RECEIPT_MISSING_VERDICT_PASS: {receipt_path} lacks bare '^VERDICT: PASS' line"
+        )
+    digest = compute_dir_sha256(cand)
+    if digest not in text:
+        errors.append(
+            f"RECEIPT_DIR_SHA256_MISMATCH: computed dir_sha256 {digest} not found in {receipt_path}"
+        )
+    return errors
+
+
 def check_candidate(
     cand: pathlib.Path,
     max_bytes: int = 1_048_576,
     max_file_bytes: int = 65_536,
     ledger_path: pathlib.Path | None = None,
     max_files: int | None = None,
+    receipt_path: pathlib.Path | None = None,
 ) -> list[str]:
     errors: list[str] = []
     if not cand.is_dir():
@@ -127,6 +164,9 @@ def check_candidate(
     if ledger_path is not None:
         errors.extend(check_ledger(json.loads(ledger_path.read_text(encoding="ascii"))))
 
+    if receipt_path is not None:
+        errors.extend(check_receipt(cand, receipt_path))
+
     return errors
 
 
@@ -161,6 +201,32 @@ def check_ledger(ledger: dict) -> list[str]:
                 errors.append(
                     "TRIVIAL_BLOCK_CHAIN_ONLY: chained_end_to_end must set non_trivial_blocks=true "
                     "(test beyond lane-0 / identity twiddles)"
+                )
+            if entry.get("contiguous_pipeline") is not True:
+                errors.append(
+                    "ISOLATED_PAIR_CHAIN_ONLY: chained_end_to_end must set contiguous_pipeline=true "
+                    "(chain all billed kernels back-to-back in one pipeline, not isolated pairs)"
+                )
+            if entry.get("all_declared_modes_rc0") is not True:
+                errors.append(
+                    "UNTESTED_DECLARED_MODES: chained_end_to_end must set all_declared_modes_rc0=true "
+                    "(every declared CLI/schema mode must exit rc=0)"
+                )
+
+    cm_intent = ledger.get("cost_model_intent")
+    if not isinstance(cm_intent, dict):
+        errors.append(
+            "COST_MODEL_INTENT_VIOLATION: ledger must include cost_model_intent object"
+        )
+    else:
+        for field in (
+            "no_uncharged_offload",
+            "all_transfers_and_build_billed",
+            "per_node_memory_within_cap",
+        ):
+            if cm_intent.get(field) is not True:
+                errors.append(
+                    f"COST_MODEL_INTENT_VIOLATION: cost_model_intent.{field} must be true"
                 )
 
     guards = ledger.get("runtime_guards")
@@ -247,6 +313,13 @@ def selftest() -> int:
             "rc": 1,
             "zero_shim": True,
             "non_trivial_blocks": True,
+            "contiguous_pipeline": True,
+            "all_declared_modes_rc0": True,
+        }
+        good_cm_intent = {
+            "no_uncharged_offload": True,
+            "all_transfers_and_build_billed": True,
+            "per_node_memory_within_cap": True,
         }
         good_ledger = root / "good_ledger.json"
         good_ledger.write_text(
@@ -254,6 +327,7 @@ def selftest() -> int:
                 {
                     "claims": [{"name": "c", "status": "STAGED_AUDITED"}],
                     "hostile_mutants": good_mutants,
+                    "cost_model_intent": good_cm_intent,
                     "runtime_guards": [
                         {"name": "prologue_envelope", "violation_mutant_rc": 1}
                     ],
@@ -272,15 +346,31 @@ def selftest() -> int:
             ),
             encoding="ascii",
         )
-        errs = check_candidate(good, ledger_path=good_ledger)
+        good_receipt = root / "REVIEW_PASS.md"
+        good_digest = compute_dir_sha256(good)
+        good_receipt.write_text(
+            f"# Review\n\nVERDICT: PASS\n\ndir_sha256: `{good_digest}`\n",
+            encoding="ascii",
+        )
+        errs = check_candidate(good, ledger_path=good_ledger, receipt_path=good_receipt)
         if errs:
             print(f"SELFTEST FAIL (good): {errs}")
             return 1
+
+        # Tamper 0: stale receipt dir_sha256 and missing VERDICT: PASS
+        bad_receipt = root / "REVIEW_BAD.md"
+        bad_receipt.write_text("Verdict: looks good\ndir_sha256: `0000`\n", encoding="ascii")
+        rerrs = check_candidate(good, receipt_path=bad_receipt)
+        for tag in ("RECEIPT_MISSING_VERDICT_PASS", "RECEIPT_DIR_SHA256_MISMATCH"):
+            if not any(tag in e for e in rerrs):
+                print(f"SELFTEST FAIL ({tag} not caught): {rerrs}")
+                return 1
 
         # Good fallback: documented same-vendor PARTIAL_INDEPENDENCE review
         partial_ledger = {
             "claims": [{"name": "c", "status": "STAGED_AUDITED"}],
             "hostile_mutants": good_mutants,
+            "cost_model_intent": good_cm_intent,
             "runtime_guards": [
                 {"name": "prologue_envelope", "violation_mutant_rc": 1}
             ],
@@ -369,10 +459,17 @@ def selftest() -> int:
             "rc": 1,
             "zero_shim": False,
             "non_trivial_blocks": False,
+            "contiguous_pipeline": False,
+            "all_declared_modes_rc0": False,
         }
         bad_ledger2 = {
             "claims": [{"name": "c", "status": "STAGED_AUDITED"}],
             "hostile_mutants": bad_mutants,
+            "cost_model_intent": {
+                "no_uncharged_offload": False,
+                "all_transfers_and_build_billed": True,
+                "per_node_memory_within_cap": True,
+            },
             "runtime_guards": [{"name": "prologue_envelope", "violation_mutant_rc": 0}],
             "review": {
                 "author_provider": "anthropic",
@@ -390,6 +487,9 @@ def selftest() -> int:
         for tag in (
             "SHIMMED_CHAIN_TEST",
             "TRIVIAL_BLOCK_CHAIN_ONLY",
+            "ISOLATED_PAIR_CHAIN_ONLY",
+            "UNTESTED_DECLARED_MODES",
+            "COST_MODEL_INTENT_VIOLATION",
             "VACUOUS_RUNTIME_GUARD",
             "BLIND_STRAWMAN_REVIEW",
             "SAME_VENDOR_UNMARKED_SIGN_OFF",
@@ -398,7 +498,7 @@ def selftest() -> int:
                 print(f"SELFTEST FAIL ({tag} not caught): {b2errs}")
                 return 1
 
-    print("PASS: refute_gate.py selftest (6/6 suites, 15/15 tamper checks).")
+    print("PASS: refute_gate.py selftest (7/7 suites, 20/20 tamper checks).")
     return 0
 
 
@@ -406,7 +506,7 @@ def main() -> int:
     if len(sys.argv) < 2:
         print(
             "Usage: refute_gate.py <check|selftest> [candidate_dir] [--max-bytes N] "
-            "[--max-file-bytes N] [--max-files N] [--ledger scope.json]",
+            "[--max-file-bytes N] [--max-files N] [--ledger scope.json] [--receipt REVIEW_PASS.md]",
             file=sys.stderr,
         )
         return 2
@@ -422,6 +522,7 @@ def main() -> int:
     max_file_bytes = 65_536
     max_files: int | None = None
     ledger_path: pathlib.Path | None = None
+    receipt_path: pathlib.Path | None = None
     i = 3
     while i < len(sys.argv):
         arg = sys.argv[i]
@@ -437,11 +538,16 @@ def main() -> int:
         elif arg == "--ledger":
             ledger_path = pathlib.Path(sys.argv[i + 1])
             i += 2
+        elif arg == "--receipt":
+            receipt_path = pathlib.Path(sys.argv[i + 1])
+            i += 2
         else:
             print(f"Unknown option: {arg}", file=sys.stderr)
             return 2
 
-    errors = check_candidate(cand, max_bytes, max_file_bytes, ledger_path, max_files)
+    errors = check_candidate(
+        cand, max_bytes, max_file_bytes, ledger_path, max_files, receipt_path
+    )
     if errors:
         print("FAIL: refute_gate.py found blocking issues:")
         for e in errors:

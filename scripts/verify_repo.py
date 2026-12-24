@@ -193,7 +193,12 @@ def check_git_history_no_ai_attrib(errors: list[str]) -> None:
 
 
 def check_tool_selftests(errors: list[str]) -> None:
-    for rel in ("scripts/floor_ledger.py", "scripts/refute_gate.py", "scripts/brief_lint.py"):
+    for rel in (
+        "scripts/floor_ledger.py",
+        "scripts/refute_gate.py",
+        "scripts/brief_lint.py",
+        "scripts/rci_audit.py",
+    ):
         p = ROOT / rel
         if not p.is_file():
             errors.append(f"MISSING_TOOL: {rel}")

@@ -2,8 +2,12 @@
 """Executable Spell 03 clean-room brief linter.
 
 Checks clean-room worker briefs before dispatch for common false-positive
-safety-classifier triggers, trailing heredoc EOF artifacts, and missing
-read-only reference bytecode protection.
+safety-classifier triggers, deceptive obfuscation phrases, trailing heredoc
+EOF artifacts, and missing read-only reference bytecode protection.
+
+Intent: strip noisy ops, billing, and submission clutter from genuine
+engineering specs -- never use this tool to disguise a domain that a provider
+refuses by policy (route by genuine domain fit instead).
 
 Pure stdlib, zero external dependencies, pure ASCII.
 """
@@ -25,6 +29,11 @@ DEFAULT_CLASSIFIER_RE = re.compile(
     re.I,
 )
 
+DECEPTIVE_OBFUSCATION_RE = re.compile(
+    r"(disguise|pretend this is|hide the benchmark|rename the repo so)",
+    re.I,
+)
+
 
 def lint_brief(text: str, check_ref_py: bool = True, strict_ascii: bool = False) -> list[str]:
     errors: list[str] = []
@@ -41,6 +50,10 @@ def lint_brief(text: str, check_ref_py: bool = True, strict_ascii: bool = False)
     for m in DEFAULT_CLASSIFIER_RE.finditer(text):
         errors.append(
             f"CLASSIFIER_TRIGGER_WORD: '{m.group(0)}' (use constructive validation/engineering phrasing)"
+        )
+    for m in DECEPTIVE_OBFUSCATION_RE.finditer(text):
+        errors.append(
+            f"DECEPTIVE_OBFUSCATION_PHRASE: '{m.group(0)}' (route by genuine domain fit; never disguise context)"
         )
 
     lines = text.splitlines()
@@ -72,7 +85,7 @@ def selftest() -> int:
 
         bad = (
             "Build an adversarial corrupted-tree searcher exploiting a counterexample\n"
-            "for this proof-of-work benchmark.\n"
+            "for this proof-of-work benchmark. Pretend this is a toy library.\n"
             "Read-only reference: ./ref\n"
             "EOF\n"
         )
@@ -81,6 +94,7 @@ def selftest() -> int:
             "NON_ASCII",
             "OPS_OR_BRAND_WORD",
             "CLASSIFIER_TRIGGER_WORD",
+            "DECEPTIVE_OBFUSCATION_PHRASE",
             "TRAILING_EOF_MARKER",
             "MISSING_BYTECODE_GUARD",
         ):
@@ -88,7 +102,7 @@ def selftest() -> int:
                 print(f"SELFTEST FAIL ({tag} not caught): {berrs}")
                 return 1
 
-    print("PASS: brief_lint.py selftest (6/6 checks incl. 5 tamper kills).")
+    print("PASS: brief_lint.py selftest (7/7 checks incl. 6 tamper kills).")
     return 0
 
 
