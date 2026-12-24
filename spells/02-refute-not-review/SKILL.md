@@ -1,6 +1,6 @@
 ---
 name: rambler-refute-not-review
-description: Eliminate self-grading illusions, vacuous green tests, stale hashes, and failed submissions using zero-shared-context cold-read refutation, 4-axis hostile tamper mutants, paired same-input measurement with shot autopsy, a strict verification scope ledger, and a fail-closed pre-submit gate. Use before claiming any breakthrough, merging multi-lane work, debugging regressions, or submitting to a scored leaderboard.
+description: Eliminate self-grading illusions, vacuous green tests, stale hashes, and failed submissions using zero-shared-context cold-read refutation, 5-axis hostile tamper mutants, paired same-input measurement with shot autopsy, a strict verification scope ledger, and a fail-closed pre-submit gate. Use before claiming any breakthrough, merging multi-lane work, debugging regressions, or submitting to a scored leaderboard.
 ---
 
 # Spell 02: Refute, Not Review
@@ -33,6 +33,8 @@ Never let the author lane grade its own proof, code, or benchmark numbers.
 - Use a strict JSON schema (`--json-schema`) with every required field listed whenever output will be parsed by code.
 - Treat `SUCCESS` + empty response as a **failure**, never a pass.
 - **Resume, never re-ask:** Save the reviewer's conversation ID for follow-up rounds instead of resending full context packets.
+- **True cross-vendor independence:** Record `author_provider` and `reviewer_provider` explicitly. If both share the same model family/vendor, tag the sign-off `PARTIAL_INDEPENDENCE` with a documented waiver reason -- never treat same-vendor review as full cross-vendor sign-off when another vendor is available.
+- **Baseline-aware packets (no textbook strawmen):** Always give the refuter the real baseline files and exact measured baseline numbers. Never withhold baseline internals to "avoid bias" -- doing so causes the refuter to attack a textbook strawman instead of the real incumbent.
 - Send **no secrets, API keys, or private data** to external third-party reviewer vendors.
 
 ### 2. 5-Axis Hostile Tamper Mutants & Composition Gate (Anti-Vacuity)
@@ -43,9 +45,11 @@ A verifier earns trust only when deliberate corruptions fail closed (`rc != 0`).
 2. **Corner / degeneracy edge case:** Feed zero, identity, boundary width, skew input, or max-range value.
 3. **Stub / shortcut bypass:** Replace an active computation with a hardcoded shortcut, cached answer, or hidden helper call.
 4. **Hash / spec / envelope mismatch:** Mutate a pinned SHA-256, remove a required proof dependency, or exceed the size/timeout cap.
-5. **End-to-end composition & call-inclusive billing:** Chain EVERY new or modified sub-kernel directly inside the **real multi-stage pipeline** (never test only an isolated kernel while integration tests fall back to parent kernels, which hides twiddle/layout/ABI incompatibilities!). Bill **`total(nb)` call-inclusively** -- prologue, epilogue, setup/twiddle loads, and ABI stack alignment at the smallest real `nb` -- NEVER `cost(2) - cost(1)` delta subtraction. Enforce conservative claim reserves (`>= 10x` rounding/tail uncertainty, never razor-thin `1e-8`).
+5. **End-to-end composition & call-inclusive billing:** Chain EVERY new or modified sub-kernel directly inside the **real multi-stage pipeline** (never test only an isolated kernel while integration tests fall back to parent kernels, which hides twiddle/layout/ABI incompatibilities!). **Zero-shim chaining across non-trivial blocks:** Never insert Python/glue normalization, re-centering (`center_mod`), or range-clamping shims between chained compiled/assembly stages. Feed stage `k`'s raw bit output directly into stage `k+1`, test non-trivial multi-dimensional blocks (not only lane-0 / identity-twiddle cases), and verify full precomputed-table memory scaling across all distinct parameter tuples. Bill **`total(nb)` call-inclusively** -- prologue, epilogue, setup/twiddle loads, and ABI stack alignment at the smallest real `nb` -- NEVER `cost(2) - cost(1)` delta subtraction. Enforce conservative claim reserves (`>= 10x` rounding/tail uncertainty, never razor-thin `1e-8`).
 
-If any mutant slips past with `rc == 0`, or any new kernel is unchained or delta-billed, mark the verifier `VACUOUS` and suspend every score resting on it until fixed.
+- **Mutate every new runtime guard:** Every newly added runtime check in the verifier/evidence script (e.g., prologue overhead, sub-transform billing, row-sum reconciliation) must have its own **positive-violation mutant** proving that injecting a real violation flips the guard from `True` to `False` (catches sign/formula bugs inside the guard itself).
+
+If any mutant slips past with `rc == 0`, or any new kernel is unchained, shimmed, or delta-billed, mark the verifier `VACUOUS` and suspend every score resting on it until fixed.
 
 ### 3. Paired Same-Input Measurement & Shot Autopsy
 
@@ -92,13 +96,16 @@ Run `python3 scripts/refute_gate.py check <candidate_dir> --ledger <scope.json>`
 - Accepting empty stdout with exit code 0 from a CLI judge.
 - Merging unverified leaves with ad-hoc "rescue edits" at integration time (use frozen compositions and re-verify the merged artifact).
 - Silently overwriting a historical score when a verifier rule changes.
+- Inserting a glue/normalization shim between chained stages in integration tests, or testing only trivial lane-0 / identity-twiddle blocks.
+- Shipping a new runtime guard without a positive-violation mutant proving it fails on bad input.
+- Withholding real baseline internals from a cross-vendor refuter.
 
 ## Quick-Cast Invocation
 
 ```text
 Cast Spell 02 (Refute, Not Review) on {{CANDIDATE_PATH}} (expected baseline: {{PARENT_OR_BASELINE}}).
-1. Run a fresh, zero-shared-context non-author refuter pointing at the real directory (no copies or summaries; resume by conversation ID for follow-ups). Ask it to REFUTE, not review. Suspected weakness: {{SUSPECTED_WEAKNESS}}. Demand severity, file:line, concrete failure_scenario, smallest_fix, and unverified_gaps.
-2. Prove the verifier is non-vacuous with 5 hostile checks (math perturbation, corner/degeneracy, shortcut/stub bypass, hash/spec/envelope mismatch, AND chained end-to-end composition using ONLY the billed new kernels + call-inclusive total(nb) billing with >=10x reserve). Every mutant must exit non-zero.
+1. Run a fresh, zero-shared-context non-author refuter pointing at the real directory with real baseline files/numbers supplied (no copies, summaries, or withheld baseline internals; resume by conversation ID for follow-ups). Record author_provider and reviewer_provider explicitly (tag same-vendor fallback as PARTIAL_INDEPENDENCE with a waiver reason). Ask it to REFUTE, not review. Suspected weakness: {{SUSPECTED_WEAKNESS}}. Demand severity, file:line, concrete failure_scenario, smallest_fix, and unverified_gaps.
+2. Prove the verifier is non-vacuous with 5 hostile checks (math perturbation, corner/degeneracy, shortcut/stub bypass, hash/spec/envelope mismatch, AND zero-shim chained end-to-end composition across non-trivial blocks using ONLY the billed new kernels + call-inclusive total(nb) billing with >=10x reserve), plus a positive-violation mutant on every newly added runtime guard. Every mutant must exit non-zero.
 3. Run paired same-input measurements against {{PARENT_OR_BASELINE}}. If any previously passing case fails, run shot autopsy (minimal input -> first divergence -> permanent regression).
 4. Record every number in the Verification Scope Ledger with (instrument, scope, branch/sha256, status) strictly separating LIVE_ACCEPTED / STAGED_AUDITED / LOCAL_MEASURED / MODELLED / SUSPENDED / KILLED.
 5. Pass the fail-closed pre-submit gate (clean rebuild, envelope caps, exact remote schema/preflight validator, forbidden-symbol scan, leak scan, hash-bound REVIEW_PASS.md) before any upload.

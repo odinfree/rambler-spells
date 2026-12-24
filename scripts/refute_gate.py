@@ -10,8 +10,10 @@ Checks candidate directories for common remote-preflight killers:
 - submission.json experiments[*].input_schema missing "required" when
   additionalProperties is false
 - Optional Verification Scope Ledger (--ledger scope.json) enforcing valid
-  statuses and all 5 hostile axes (including chained_end_to_end,
-  call_inclusive_billing, and conservative reserve >= 10x uncertainty).
+  statuses and all 5 hostile axes (including zero-shim chained_end_to_end on
+  non-trivial blocks, mutated runtime guards, cross-vendor / baseline-aware
+  review checks, call_inclusive_billing, and conservative reserve >= 10x
+  uncertainty).
 
 Pure stdlib, zero external dependencies, pure ASCII.
 """
@@ -141,6 +143,58 @@ def check_ledger(ledger: dict) -> list[str]:
             continue
         if int(entry.get("rc", 0)) == 0:
             errors.append(f"VACUOUS_MUTANT_AXIS: {axis} exited rc=0")
+        if axis == "chained_end_to_end":
+            if entry.get("zero_shim") is not True:
+                errors.append(
+                    "SHIMMED_CHAIN_TEST: chained_end_to_end must set zero_shim=true "
+                    "(no glue/normalization shims between stages)"
+                )
+            if entry.get("non_trivial_blocks") is not True:
+                errors.append(
+                    "TRIVIAL_BLOCK_CHAIN_ONLY: chained_end_to_end must set non_trivial_blocks=true "
+                    "(test beyond lane-0 / identity twiddles)"
+                )
+
+    guards = ledger.get("runtime_guards")
+    needs_release_guards = isinstance(claims, list) and any(
+        str(c.get("status", "")) in ("STAGED_AUDITED", "LIVE_ACCEPTED") for c in claims
+    )
+    if needs_release_guards and (not isinstance(guards, list) or not guards):
+        errors.append(
+            "MISSING_RUNTIME_GUARD_MUTANTS: STAGED_AUDITED/LIVE_ACCEPTED ledgers require "
+            "non-empty runtime_guards with positive-violation mutants"
+        )
+    if isinstance(guards, list):
+        for i, g in enumerate(guards):
+            if not isinstance(g, dict):
+                errors.append(f"VACUOUS_RUNTIME_GUARD: runtime_guards[{i}] must be an object")
+                continue
+            gname = str(g.get("name", "")).strip()
+            if not gname or int(g.get("violation_mutant_rc", 0)) == 0:
+                errors.append(
+                    f"VACUOUS_RUNTIME_GUARD: runtime_guards[{i}] ('{gname or 'unnamed'}') "
+                    "did not fail on positive-violation mutant"
+                )
+
+    review = ledger.get("review") or {}
+    if review.get("baseline_provided") is not True:
+        errors.append(
+            "BLIND_STRAWMAN_REVIEW: review.baseline_provided must be true "
+            "(supply real baseline files/numbers to refuter)"
+        )
+    author_provider = str(review.get("author_provider", "")).strip()
+    reviewer_provider = str(review.get("reviewer_provider", "")).strip()
+    if not author_provider or not reviewer_provider:
+        errors.append(
+            "MISSING_REVIEW_PROVIDERS: review must declare author_provider and reviewer_provider"
+        )
+    elif author_provider.lower() == reviewer_provider.lower():
+        waiver = str(review.get("cross_vendor_waiver_reason", "")).strip()
+        if review.get("independence") != "PARTIAL_INDEPENDENCE" or not waiver:
+            errors.append(
+                "SAME_VENDOR_UNMARKED_SIGN_OFF: same-vendor review requires "
+                "independence='PARTIAL_INDEPENDENCE' and non-empty cross_vendor_waiver_reason"
+            )
 
     billing = ledger.get("billing") or {}
     if billing.get("call_inclusive") is not True:
@@ -180,12 +234,27 @@ def selftest() -> int:
             ),
             encoding="ascii",
         )
+        good_mutants = {a: {"rc": 1} for a in REQUIRED_AXES}
+        good_mutants["chained_end_to_end"] = {
+            "rc": 1,
+            "zero_shim": True,
+            "non_trivial_blocks": True,
+        }
         good_ledger = root / "good_ledger.json"
         good_ledger.write_text(
             json.dumps(
                 {
                     "claims": [{"name": "c", "status": "STAGED_AUDITED"}],
-                    "hostile_mutants": {a: {"rc": 1} for a in REQUIRED_AXES},
+                    "hostile_mutants": good_mutants,
+                    "runtime_guards": [
+                        {"name": "prologue_envelope", "violation_mutant_rc": 1}
+                    ],
+                    "review": {
+                        "author_provider": "anthropic",
+                        "reviewer_provider": "google",
+                        "baseline_provided": True,
+                        "independence": "CROSS_VENDOR",
+                    },
                     "billing": {
                         "call_inclusive": True,
                         "delta_subtraction_used": False,
@@ -198,6 +267,31 @@ def selftest() -> int:
         errs = check_candidate(good, ledger_path=good_ledger)
         if errs:
             print(f"SELFTEST FAIL (good): {errs}")
+            return 1
+
+        # Good fallback: documented same-vendor PARTIAL_INDEPENDENCE review
+        partial_ledger = {
+            "claims": [{"name": "c", "status": "STAGED_AUDITED"}],
+            "hostile_mutants": good_mutants,
+            "runtime_guards": [
+                {"name": "prologue_envelope", "violation_mutant_rc": 1}
+            ],
+            "review": {
+                "author_provider": "anthropic",
+                "reviewer_provider": "anthropic",
+                "baseline_provided": True,
+                "independence": "PARTIAL_INDEPENDENCE",
+                "cross_vendor_waiver_reason": "Other vendors quota-exhausted; logged waiver.",
+            },
+            "billing": {
+                "call_inclusive": True,
+                "delta_subtraction_used": False,
+                "reserve_over_uncertainty": 20.0,
+            },
+        }
+        perrs = check_ledger(partial_ledger)
+        if perrs:
+            print(f"SELFTEST FAIL (partial_independence): {perrs}")
             return 1
 
         # Tamper 1: missing required in input_schema
@@ -240,6 +334,9 @@ def selftest() -> int:
         for tag in (
             "LEDGER_PREMATURE_ACCEPT",
             "MISSING_MUTANT_AXIS",
+            "MISSING_RUNTIME_GUARD_MUTANTS",
+            "BLIND_STRAWMAN_REVIEW",
+            "MISSING_REVIEW_PROVIDERS",
             "MISSING_CALL_INCLUSIVE_BILLING",
             "FORBIDDEN_DELTA_BILLING",
             "THIN_RESERVE",
@@ -248,7 +345,42 @@ def selftest() -> int:
                 print(f"SELFTEST FAIL ({tag} not caught): {berrs}")
                 return 1
 
-    print("PASS: refute_gate.py selftest (4/4 suites, 7/7 tamper checks).")
+        # Tamper 4: shimmed/trivial chain + vacuous runtime guard + unmarked same-vendor sign-off
+        bad_mutants = {a: {"rc": 1} for a in REQUIRED_AXES}
+        bad_mutants["chained_end_to_end"] = {
+            "rc": 1,
+            "zero_shim": False,
+            "non_trivial_blocks": False,
+        }
+        bad_ledger2 = {
+            "claims": [{"name": "c", "status": "STAGED_AUDITED"}],
+            "hostile_mutants": bad_mutants,
+            "runtime_guards": [{"name": "prologue_envelope", "violation_mutant_rc": 0}],
+            "review": {
+                "author_provider": "anthropic",
+                "reviewer_provider": "anthropic",
+                "baseline_provided": False,
+                "independence": "FULL",
+            },
+            "billing": {
+                "call_inclusive": True,
+                "delta_subtraction_used": False,
+                "reserve_over_uncertainty": 20.0,
+            },
+        }
+        b2errs = check_ledger(bad_ledger2)
+        for tag in (
+            "SHIMMED_CHAIN_TEST",
+            "TRIVIAL_BLOCK_CHAIN_ONLY",
+            "VACUOUS_RUNTIME_GUARD",
+            "BLIND_STRAWMAN_REVIEW",
+            "SAME_VENDOR_UNMARKED_SIGN_OFF",
+        ):
+            if not any(tag in e for e in b2errs):
+                print(f"SELFTEST FAIL ({tag} not caught): {b2errs}")
+                return 1
+
+    print("PASS: refute_gate.py selftest (6/6 suites, 15/15 tamper checks).")
     return 0
 
 
