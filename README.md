@@ -2,7 +2,7 @@
 
 > Every galactic algorithm is just one autoresearch contest away from getting practical.
 
-A curated private collection of the **Top 4 ranked autoresearch contest spells**, distilled from Oli Freuler's notes, skills, and battle-tested workflows across CurveSmash Rambler (`8/8` `#1` campaign), Uraniborg Lab, `ecdsa.fail`, `provably.fast`, `pequalnp`, `research-gates`, and `fruit-of-the-loop`.
+An open-source collection of the **Top 4 ranked autoresearch contest spells**, distilled from Oli Freuler's notes, skills, and battle-tested workflows across CurveSmash Rambler (`8/8` `#1` campaign), Uraniborg Lab, `ecdsa.fail`, `provably.fast`, `pequalnp`, `research-gates`, and `fruit-of-the-loop`.
 
 Everything here is stripped down to portable, secret-free, contest-agnostic operating protocols ready to paste into a fresh orchestrator chat or symlink as local agent skills.
 
@@ -54,3 +54,4 @@ python3 scripts/verify_repo.py
 
 - Built solely from distilled workflow patterns; **zero** API keys, tokens, wallet addresses, seed phrases, or personal identifiers are stored in this repository.
 - Pure English, plain ASCII.
+- Licensed under the [MIT License](LICENSE).
