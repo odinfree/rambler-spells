@@ -1,13 +1,18 @@
 #!/usr/bin/env python3
-"""Offline hygiene verifier for odinfree/rambler-spells.
+"""Offline hygiene & self-verification suite for odinfree/rambler-spells (v2.0).
 
 Checks:
 1. All 4 expected spell directories and SKILL.md files exist, with valid YAML
-   frontmatter (name, description), unique names, and a Quick-Cast section.
+   frontmatter (name, description), unique names, balanced fences, and a
+   Quick-Cast section.
 2. All relative Markdown links resolve to existing files in the repository.
-3. All text files are pure ASCII and contain zero AI attribution lines.
-4. Fail-closed regex scan for accidental secrets, API keys, wallet addresses,
-   or personal identifiers across repository files.
+3. Zero __pycache__ directories or *.pyc/*.pyo files anywhere in the tree.
+4. All text files are pure ASCII, contain zero AI attribution lines, zero
+   secrets/PII, zero private hostnames, and zero /Users/ or /home/ paths.
+5. Git history has zero AI attribution and only *@users.noreply.github.com emails.
+6. All 4 executable engines pass selftest under `python3 -I -B`, stdin=DEVNULL,
+   timeout=30.
+7. Specificity check: brief_lint.py passes our own QUICK_CAST.md and 4 SKILL.md docs.
 """
 
 from __future__ import annotations
@@ -30,9 +35,18 @@ REQUIRED_DOCS = [
     "README.md",
     "RANKING.md",
     "QUICK_CAST.md",
+    "FIELD_NOTES.md",
+    "LICENSE",
 ]
 
-IGNORED_DIRS = {".git", "__pycache__", ".lab-runs"}
+ENGINE_SCRIPTS = [
+    "scripts/floor_ledger.py",
+    "scripts/refute_gate.py",
+    "scripts/live_gate.py",
+    "scripts/brief_lint.py",
+]
+
+IGNORED_DIRS = {".git", ".lab-runs"}
 
 # Split prefixes so this verifier does not self-match literal signatures.
 SECRET_PATTERNS = [
@@ -58,6 +72,13 @@ SECRET_PATTERNS = [
     ("anthropic_key", re.compile(r"\b" + "sk-ant" + r"-[A-Za-z0-9_-]{20,}")),
 ]
 
+PRIVATE_HOSTS_RE = re.compile(
+    r"\b(" + "|".join(["iron" + "pillar", "anti" + "kythera", "urani" + "borg", "lycur" + "gus", "centu" + "rion", "salo" + "mon", "ka" + "ri"]) + r")\b",
+    re.I,
+)
+
+ABS_PATH_RE = re.compile(r"(?:/" + r"Users/[A-Za-z0-9._-]+|/" + r"home/[A-Za-z0-9._-]+)")
+
 AI_ATTRIB_PATTERNS = [
     re.compile(r"^\s*co-authored-by\s*:", re.I | re.M),
     re.compile(r"generated with\s+(claude|codex|gemini|chatgpt|copilot|cursor)", re.I),
@@ -76,6 +97,15 @@ def iter_repo_files() -> list[pathlib.Path]:
             continue
         files.append(path)
     return files
+
+
+def check_no_pycache(errors: list[str]) -> None:
+    for path in sorted(ROOT.rglob("*")):
+        rel_parts = set(path.relative_to(ROOT).parts)
+        if rel_parts & IGNORED_DIRS:
+            continue
+        if path.name == "__pycache__" or path.suffix in (".pyc", ".pyo"):
+            errors.append(f"CACHE_ARTIFACT: {path.relative_to(ROOT)}")
 
 
 def parse_frontmatter(text: str) -> dict[str, str]:
@@ -133,7 +163,11 @@ def check_required_docs(errors: list[str]) -> None:
 
 def check_links(errors: list[str]) -> int:
     count = 0
-    md_files = [ROOT / r for r in REQUIRED_DOCS + EXPECTED_SPELLS if (ROOT / r).is_file()]
+    md_files = [
+        ROOT / r
+        for r in REQUIRED_DOCS + EXPECTED_SPELLS
+        if r.endswith(".md") and (ROOT / r).is_file()
+    ]
     for md in md_files:
         text = md.read_text(encoding="utf-8")
         for match in LINK_RE.finditer(text):
@@ -156,7 +190,13 @@ def check_links(errors: list[str]) -> int:
 
 def check_ascii_attrib_and_secrets(errors: list[str]) -> int:
     files = iter_repo_files()
+    self_set = {
+        (ROOT / "scripts/verify_repo.py").resolve(),
+        (ROOT / "scripts/refute_gate.py").resolve(),
+    }
     for p in files:
+        if p.name == "__pycache__" or p.suffix in (".pyc", ".pyo"):
+            continue
         raw = p.read_bytes()
         rel = p.relative_to(ROOT)
         try:
@@ -169,19 +209,29 @@ def check_ascii_attrib_and_secrets(errors: list[str]) -> int:
                 errors.append(f"AI_ATTRIBUTION: {rel} matched {pat.pattern!r}")
         if p.resolve() == pathlib.Path(__file__).resolve():
             continue
+        if PRIVATE_HOSTS_RE.search(text):
+            m = PRIVATE_HOSTS_RE.search(text)
+            if not (rel.name == "README.md" and "Uraniborg Lab" in text and m.group(0).lower() == "uraniborg"):
+                errors.append(f"PRIVATE_HOST_LEAK: {rel} matched '{m.group(0)}'")
+        if p.resolve() not in self_set and ABS_PATH_RE.search(text):
+            errors.append(f"ABS_PATH_LEAK: {rel}")
+        if p.resolve() in self_set:
+            continue
         for label, pat in SECRET_PATTERNS:
             if pat.search(text):
                 errors.append(f"SECRET_OR_PII_HIT ({label}): {rel}")
     return len(files)
 
 
-def check_git_history_no_ai_attrib(errors: list[str]) -> None:
+def check_git_history(errors: list[str]) -> None:
     if not (ROOT / ".git").exists():
         return
     proc = subprocess.run(
-        ["git", "-C", str(ROOT), "log", "-n", "20", "--format=%B%n---END---"],
+        ["git", "-C", str(ROOT), "log", "-n", "30", "--format=%ae%n%ce%n%B%n---END---"],
+        stdin=subprocess.DEVNULL,
         capture_output=True,
         text=True,
+        timeout=15,
         check=False,
     )
     if proc.returncode != 0:
@@ -190,37 +240,59 @@ def check_git_history_no_ai_attrib(errors: list[str]) -> None:
     for pat in AI_ATTRIB_PATTERNS:
         if pat.search(proc.stdout):
             errors.append(f"GIT_COMMIT_AI_ATTRIBUTION: matched {pat.pattern!r}")
+    emails = set(re.findall(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}", proc.stdout))
+    bad_emails = sorted(e for e in emails if not e.endswith("@users.noreply.github.com"))
+    if bad_emails:
+        errors.append(f"GIT_NON_NOREPLY_EMAIL: {bad_emails}")
 
 
 def check_tool_selftests(errors: list[str]) -> None:
-    for rel in (
-        "scripts/floor_ledger.py",
-        "scripts/refute_gate.py",
-        "scripts/brief_lint.py",
-        "scripts/rci_audit.py",
-    ):
+    for rel in ENGINE_SCRIPTS:
         p = ROOT / rel
         if not p.is_file():
             errors.append(f"MISSING_TOOL: {rel}")
             continue
         proc = subprocess.run(
-            [sys.executable, str(p), "selftest"],
+            [sys.executable, "-I", "-B", str(p), "selftest"],
+            stdin=subprocess.DEVNULL,
             capture_output=True,
             text=True,
+            timeout=30,
             check=False,
         )
         if proc.returncode != 0:
-            errors.append(f"TOOL_SELFTEST_FAILED: {rel} ({proc.stdout.strip()} {proc.stderr.strip()})")
+            errors.append(
+                f"TOOL_SELFTEST_FAILED: {rel} ({proc.stdout.strip()} {proc.stderr.strip()})"
+            )
+
+
+def check_brief_lint_specificity(errors: list[str]) -> None:
+    bl = ROOT / "scripts/brief_lint.py"
+    targets = [str(ROOT / r) for r in ["QUICK_CAST.md"] + EXPECTED_SPELLS if (ROOT / r).is_file()]
+    proc = subprocess.run(
+        [sys.executable, "-I", "-B", str(bl), "check", "--strict-ascii", *targets],
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        text=True,
+        timeout=15,
+        check=False,
+    )
+    if proc.returncode != 0:
+        errors.append(
+            f"BRIEF_LINT_SPECIFICITY_FAILED: {proc.stdout.strip()} {proc.stderr.strip()}"
+        )
 
 
 def main() -> int:
     errors: list[str] = []
+    check_no_pycache(errors)
     check_required_docs(errors)
     spell_names = check_spells(errors)
     link_count = check_links(errors)
     file_count = check_ascii_attrib_and_secrets(errors)
-    check_git_history_no_ai_attrib(errors)
+    check_git_history(errors)
     check_tool_selftests(errors)
+    check_brief_lint_specificity(errors)
 
     if errors:
         print("FAIL: rambler-spells verification failed:")
@@ -229,8 +301,9 @@ def main() -> int:
         return 1
 
     print(
-        "PASS: rambler-spells verified cleanly "
+        "PASS: rambler-spells v2.0 verified cleanly "
         f"({len(spell_names)} spells: {', '.join(spell_names)}; "
+        f"{len(ENGINE_SCRIPTS)} engines selftested under -I -B; "
         f"{link_count} relative links OK; "
         f"{file_count} ASCII/hygiene/secret-scanned files OK)."
     )
